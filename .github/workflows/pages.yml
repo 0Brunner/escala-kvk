@@ -23,3 +23,9 @@ jobs:
           path: site
       - id: deployment
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # o GitHub às vezes falha em achar o pacote recém-enviado; espera e tenta de novo
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
