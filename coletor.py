@@ -64,36 +64,42 @@ def principal():
     S.GH = {"repo": os.environ["GITHUB_REPOSITORY"], "token": os.environ["GITHUB_TOKEN"]}
     fim = time.time() + DURACAO
 
-    S.atualizar()
-    if not S.estado["data"]:
-        sys.exit("Não consegui ler o painel: " + str(S.estado["err"]))
-    ultimo = 0.0  # se o 1º envio falhar, a próxima volta tenta de novo
-    try:
-        enviar(com_pagina=True)
-        ultimo = time.time()
-        S.pub["pendente"] = False
-    except Exception as e:
-        log("falha no 1º envio:", e)
+    # A corrente nunca pode quebrar sozinha:
+    # - a próxima execução vai para a fila logo no início (mesmo que o painel esteja fora do ar agora)
+    #   e de novo nos últimos 10 min (reforço, caso a da fila tenha sumido);
+    # - esta execução nunca termina antes da hora: se o painel ou o GitHub falharem, tenta de novo a cada volta.
+    #   Assim não existe "loop rápido" de execuções falhando.
+    seguro(encadear)
+    reforco = False
+    ultimo = 0.0
+    com_pagina = True
     log("no ar; lendo o painel a cada", S.INTERVALO, "s")
-    # só encadeia depois de ler o painel com sucesso (se o secret estiver errado, não fica em loop)
-    na_fila = encadear()
-
-    while time.time() + S.INTERVALO < fim:
-        if not na_fila and time.time() + 15 * 60 > fim:
-            na_fila = encadear()
-        time.sleep(S.INTERVALO)
-        S.atualizar()
-        agora = time.time()
-        if not (S.pub["pendente"] or agora - ultimo >= S.GH_SINAL_VIDA):
-            continue
+    while True:
         try:
-            if enviar():
-                log("enviado")
-            S.pub["pendente"] = False
-            ultimo = agora
+            S.atualizar()
+            agora = time.time()
+            if S.estado["data"] and (com_pagina or S.pub["pendente"] or agora - ultimo >= S.GH_SINAL_VIDA):
+                if enviar(com_pagina):
+                    log("enviado")
+                com_pagina = False
+                S.pub["pendente"] = False
+                ultimo = agora
         except Exception as e:  # tenta de novo na próxima volta
-            log("falha ao enviar:", e)
+            log("falha nesta volta:", e)
+        if not reforco and time.time() + 10 * 60 >= fim:
+            reforco = bool(seguro(encadear))
+        if time.time() + S.INTERVALO >= fim:
+            break
+        time.sleep(S.INTERVALO)
     log("fim desta execução; a próxima assume")
+
+
+def seguro(f):
+    try:
+        return f()
+    except Exception as e:
+        log("falha:", e)
+        return False
 
 
 if __name__ == "__main__":
