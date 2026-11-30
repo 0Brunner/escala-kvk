@@ -19,6 +19,7 @@ import servidor as S  # noqa: E402
 
 DURACAO = int(os.environ.get("KVK_DURACAO", "20700"))   # 5 h 45 min
 PAGES_WORKFLOW = os.environ.get("KVK_PAGES_WORKFLOW", "pages.yml")
+COLETOR_WORKFLOW = os.environ.get("KVK_COLETOR_WORKFLOW", "coletor.yml")
 RAMO = os.environ.get("GITHUB_REF_NAME", "main")
 
 
@@ -30,6 +31,17 @@ def publicar_pages():
     st, r = S.gh("POST", f"/repos/{S.GH['repo']}/actions/workflows/{PAGES_WORKFLOW}/dispatches", {"ref": RAMO})
     if st != 204:
         log(f"aviso: não consegui pedir a publicação (GitHub {st}: {r.get('message')})")
+
+
+def encadear():
+    """Deixa a próxima execução na fila (ela espera esta terminar e assume na hora).
+    O agendamento (cron) do GitHub é só reserva: ele pode atrasar ou nem disparar."""
+    st, r = S.gh("POST", f"/repos/{S.GH['repo']}/actions/workflows/{COLETOR_WORKFLOW}/dispatches", {"ref": RAMO})
+    if st == 204:
+        log("próxima execução já está na fila")
+        return True
+    log(f"aviso: não consegui deixar a próxima execução na fila (GitHub {st}: {r.get('message')})")
+    return False
 
 
 def enviar(com_pagina=False):
@@ -63,8 +75,12 @@ def principal():
     except Exception as e:
         log("falha no 1º envio:", e)
     log("no ar; lendo o painel a cada", S.INTERVALO, "s")
+    # só encadeia depois de ler o painel com sucesso (se o secret estiver errado, não fica em loop)
+    na_fila = encadear()
 
     while time.time() + S.INTERVALO < fim:
+        if not na_fila and time.time() + 15 * 60 > fim:
+            na_fila = encadear()
         time.sleep(S.INTERVALO)
         S.atualizar()
         agora = time.time()
