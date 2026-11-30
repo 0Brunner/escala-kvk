@@ -1,0 +1,25 @@
+name: Coletor (le o painel)
+# Roda o coletor.py no GitHub: le o painel a cada 60 s e publica a pagina.
+# Cada execucao dura ~5h45; a de hora em hora fica na fila e assume quando a anterior termina.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: coletor
+  cancel-in-progress: false
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ler o painel e publicar
+        run: python3 -I coletor.py
+        env:
+          KVK_SECRET: ${{ secrets.KVK_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KVK_DURACAO: "20700"
