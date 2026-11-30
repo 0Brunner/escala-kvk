@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KvK Ministry Schedule</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: summary strip of the three prep days on top; below, the chosen day as a 48-row UTC timeline beside a sticky "what to do in the panel" column. */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --surface-2: #eaeef4; --line: #d6dce6;
+  --fg: #172033; --muted: #5d6880; --accent: #2c5aa0; --accent-soft: #dde7f6;
+  --new: #1d7a46; --new-soft: #dcf1e4; --move: #a15c00; --move-soft: #fbecd2;
+  --rm: #b4232f; --rm-soft: #f8dcdf; --keep: #5d6880; --keep-soft: #e8ecf2;
+  --ally-tod: #6b3fa0; --ally-d2p: #0f6f7a; --ally-ars: #9a4b14;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141d; --surface: #161d29; --surface-2: #1d2635; --line: #2a3546;
+  --fg: #e6ebf3; --muted: #93a0b6; --accent: #7fa8e8; --accent-soft: #1f2f4a;
+  --new: #5fd193; --new-soft: #163626; --move: #f0b257; --move-soft: #3a2a12; --rm: #f2808a; --rm-soft: #3f1b20;
+  --keep: #93a0b6; --keep-soft: #222c3c; --ally-tod: #c39af0; --ally-d2p: #5cc9d4; --ally-ars: #e9a36a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141d; --surface: #161d29; --surface-2: #1d2635; --line: #2a3546;
+  --fg: #e6ebf3; --muted: #93a0b6; --accent: #7fa8e8; --accent-soft: #1f2f4a;
+  --new: #5fd193; --new-soft: #163626; --move: #f0b257; --move-soft: #3a2a12; --rm: #f2808a; --rm-soft: #3f1b20;
+  --keep: #93a0b6; --keep-soft: #222c3c; --ally-tod: #c39af0; --ally-d2p: #5cc9d4; --ally-ars: #e9a36a; color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 14px; line-height: 1.45; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 20px 48px; padding-left: 16px; padding-right: 16px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: .01em; margin: 0; text-wrap: balance }
+h1 { font-size: 2rem; line-height: 1.1 }
+h2 { font-size: 1.35rem }
+h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.meta { color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px }
+.num { font-variant-numeric: tabular-nums }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 16px }
+.rule { color: var(--muted); max-width: 62ch; margin: 0 0 18px }
+
+.days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px }
+.day { all: unset; cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px }
+.day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.day[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft) }
+.day .t { font-family: var(--display); font-size: 1.2rem; font-weight: 700 }
+.day .row { display: flex; justify-content: space-between; gap: 8px; color: var(--muted) }
+.day .row b { color: var(--fg); font-weight: 600 }
+
+.main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0 }
+.panel-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line) }
+.side { position: sticky; top: 12px; display: grid; gap: 16px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain }
+
+.filters { display: flex; gap: 4px; flex-wrap: wrap }
+.chip { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); border-radius: 999px; padding: 4px 10px; cursor: pointer }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface) }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+.slots { list-style: none; margin: 0; padding: 0 }
+.slot { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 12px; padding: 7px 14px; border-bottom: 1px solid var(--line); align-items: center }
+.slot:last-child { border-bottom: 0 }
+.slot .time { font-weight: 600 }
+.slot .time small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px }
+.slot.free { background: var(--surface-2) }
+.slot.free .who { color: var(--muted) }
+.who { min-width: 0 }
+.who .nm { font-weight: 600; overflow-wrap: anywhere }
+.who .sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
+.pts { font-weight: 600 }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; margin-right: 4px; border: 1px solid currentColor; vertical-align: 1px }
+.a-TOD { color: var(--ally-tod) } .a-D2P { color: var(--ally-d2p) } .a-ARS { color: var(--ally-ars) }
+.badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; justify-self: end }
+.b-keep { background: var(--keep-soft); color: var(--keep) }
+.b-new { background: var(--new-soft); color: var(--new) }
+.b-move { background: var(--move-soft); color: var(--move) }
+.b-rm { background: var(--rm-soft); color: var(--rm) }
+.b-free { color: var(--muted) }
+.right { display: flex; align-items: center; gap: 10px; justify-content: end; flex-wrap: wrap }
+
+.acts { list-style: none; margin: 0; padding: 6px 0 }
+.acts li { padding: 7px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline }
+.acts .what { overflow-wrap: anywhere }
+.acts .what small { display: block; color: var(--muted) }
+.group-h { padding: 10px 14px 2px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.empty { padding: 12px 14px; color: var(--muted) }
+.foot { color: var(--muted); font-size: 12.5px; margin-top: 18px; max-width: 70ch }
+
+@media (max-width: 900px) {
+  .main { grid-template-columns: minmax(0, 1fr) }
+  .side { position: static; max-height: none; overflow: visible }
+}
+@media (max-width: 620px) {
+  .days { grid-template-columns: minmax(0, 1fr) }
+  .slot { grid-template-columns: 84px minmax(0, 1fr); }
+  .slot .right { grid-column: 2; justify-content: start }
+}
+.live { font-weight: 500 }
+.live.ok { color: var(--new) }
+.live.err { color: var(--rm) }
+.live.snap { color: var(--muted) }
+.chip[hidden] { display: none }
+.lang { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px }
+.lang select { font: inherit; font-size: 13px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; cursor: pointer }
+.lang select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="h1"></h1>
+      <div class="meta"><span id="ev"></span><span id="gen" class="num"></span><span id="tz"></span><span id="live" class="live"></span><button class="chip" id="refresh" hidden></button></div>
+    </div>
+    <label class="lang"><span id="langLabel">Language</span>
+      <select id="lang">
+        <option value="en">English</option>
+        <option value="pt">Português</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="tr">Türkçe</option>
+      </select>
+    </label>
+  </header>
+  <p class="rule" id="rule"></p>
+
+  <div class="days" role="tablist" id="days"></div>
+
+  <div class="main">
+    <section class="panel">
+      <div class="panel-h">
+        <h2 id="dayTitle"></h2>
+        <div class="filters" id="filters">
+          <button class="chip" id="f-all" data-f="all" aria-pressed="true"></button>
+          <button class="chip" id="f-chg" data-f="chg" aria-pressed="false"></button>
+          <button class="chip" id="f-free" data-f="free" aria-pressed="false"></button>
+        </div>
+      </div>
+      <ul class="slots" id="slots"></ul>
+    </section>
+    <aside class="side">
+      <section class="panel">
+        <div class="panel-h"><h3 id="actsH"></h3><span class="num" id="actCount"></span></div>
+        <div id="acts"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-h"><h3 id="unH"></h3><span class="num" id="unCount"></span></div>
+        <div id="un"></div>
+      </section>
+    </aside>
+  </div>
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+let DATA = /*__DATA__*/null;
+const HASH = { construction: "construcao", research: "pesquisa", training: "treino" };
+
+// Textos por idioma. {x} = valor inserido.
+const I18N = {
+  en: {
+    html: "en", locale: "en-US", dec: ".", mi: "M", k: "K", lang: "Language",
+    title: "KvK Ministry Schedule", h1: "Ministry Schedule · KvK Nov 30",
+    rule: "Rule: the highest score keeps the slot. People who picked several slots get moved to make room for those who can only make one. Between equal schedules, we keep what is already in the panel. Score always in parentheses.",
+    foot: "Moving or removing someone who is already locked requires \"Unlock\" in the panel first. Proposal calculated from the panel export; nothing was changed there.",
+    days: { construction: "Day 1 · Construction", research: "Day 2 · Research", training: "Day 4 · Training" },
+    signed: "{n} signed up", gen: "Data from {d}", tz: "Times in UTC (your local time below each one)", tzOnly: "Times in UTC",
+    cSlots: "Slots", cSlotsV: "{a} → {b} of 48", cPts: "Points placed", cActs: "Panel actions · no slot",
+    fAll: "All", fChg: "Changes only", fFree: "Free",
+    actsH: "What to do in the panel", unH: "Left without a slot", nActs: "{n} actions",
+    yours: "yours:", prev: " (prev. day)", next: " (next day)",
+    free: "free", out: "out:", bKeep: "Keeps", bNew: "Add", bMove: "Move · was {t}", bFree: "Free", bRel: "Release",
+    only: "only this slot", can: "can:", speed: "speedups {d} d", print: "screenshot ✓", deleted: "(submission deleted)",
+    rowErr: "error showing this slot", nothing: "Nothing in this filter.",
+    gRemove: ["Remove from slot", "Remove"], gMove: ["Change slot", "Move"], gAdd: ["Add to slot", "Add"],
+    leaves: "leaves {t}", noChg: "No changes: the panel already matches the proposal.", allIn: "Everyone who signed up has a slot.",
+    nSlots: n => n === 1 ? "1 slot" : n + " slots", picked: "picked {can}; loses to {list}",
+  },
+  pt: {
+    html: "pt-BR", locale: "pt-BR", dec: ",", mi: " mi", k: " mil", lang: "Idioma",
+    title: "Escala Ministérios KvK", h1: "Escala de Ministérios · KvK 30/11",
+    rule: "Regra: a maior pontuação fica com o horário. Quem marcou vários horários é mudado para abrir espaço a quem só tem um. Entre escalas iguais, mantém o que já está no painel. Pontuação sempre entre parênteses.",
+    foot: "Mudar ou tirar quem já está travado exige \"Unlock\" no painel antes. Proposta calculada a partir da exportação do painel; nada foi alterado lá.",
+    days: { construction: "Dia 1 · Construção", research: "Dia 2 · Pesquisa", training: "Dia 4 · Treino" },
+    signed: "{n} inscritos", gen: "Dados de {d}", tz: "Horários em UTC (seu horário abaixo de cada um)", tzOnly: "Horários em UTC",
+    cSlots: "Vagas", cSlotsV: "{a} → {b} de 48", cPts: "Pontos encaixados", cActs: "Ações no painel · sem vaga",
+    fAll: "Todos", fChg: "Só mudanças", fFree: "Livres",
+    actsH: "O que fazer no painel", unH: "Ficam sem vaga", nActs: "{n} ações",
+    yours: "seu:", prev: " (véspera)", next: " (dia seguinte)",
+    free: "livre", out: "sai", bKeep: "Mantém", bNew: "Colocar", bMove: "Mudar · era {t}", bFree: "Livre", bRel: "Liberar",
+    only: "só este horário", can: "pode:", speed: "acel. {d} d", print: "print ✓", deleted: "(inscrição apagada)",
+    rowErr: "erro ao mostrar este horário", nothing: "Nada neste filtro.",
+    gRemove: ["Tirar da vaga", "Tirar"], gMove: ["Mudar de horário", "Mudar"], gAdd: ["Colocar", "Colocar"],
+    leaves: "sai de {t}", noChg: "Nenhuma mudança: o painel já está igual à proposta.", allIn: "Todos os inscritos têm vaga.",
+    nSlots: n => n === 1 ? "1 horário" : n + " horários", picked: "marcou {can}; perde para {list}",
+  },
+  es: {
+    html: "es", locale: "es-ES", dec: ",", mi: " M", k: " mil", lang: "Idioma",
+    title: "Agenda de Ministerios KvK", h1: "Agenda de Ministerios · KvK 30/11",
+    rule: "Regla: la mayor puntuación se queda con el horario. Quien marcó varios horarios se mueve para dejar lugar a quien solo tiene uno. Entre agendas iguales, se mantiene lo que ya está en el panel. Puntuación siempre entre paréntesis.",
+    foot: "Mover o quitar a alguien que ya está bloqueado requiere \"Unlock\" en el panel antes. Propuesta calculada a partir de la exportación del panel; no se cambió nada allí.",
+    days: { construction: "Día 1 · Construcción", research: "Día 2 · Investigación", training: "Día 4 · Entrenamiento" },
+    signed: "{n} inscritos", gen: "Datos del {d}", tz: "Horarios en UTC (tu hora debajo de cada uno)", tzOnly: "Horarios en UTC",
+    cSlots: "Horarios", cSlotsV: "{a} → {b} de 48", cPts: "Puntos asignados", cActs: "Acciones en el panel · sin horario",
+    fAll: "Todos", fChg: "Solo cambios", fFree: "Libres",
+    actsH: "Qué hacer en el panel", unH: "Se quedan sin horario", nActs: "{n} acciones",
+    yours: "tu hora:", prev: " (día anterior)", next: " (día siguiente)",
+    free: "libre", out: "sale", bKeep: "Se queda", bNew: "Poner", bMove: "Mover · era {t}", bFree: "Libre", bRel: "Liberar",
+    only: "solo este horario", can: "puede:", speed: "aceler. {d} d", print: "captura ✓", deleted: "(inscripción borrada)",
+    rowErr: "error al mostrar este horario", nothing: "Nada en este filtro.",
+    gRemove: ["Quitar del horario", "Quitar"], gMove: ["Cambiar de horario", "Mover"], gAdd: ["Poner en horario", "Poner"],
+    leaves: "sale de {t}", noChg: "Sin cambios: el panel ya coincide con la propuesta.", allIn: "Todos los inscritos tienen horario.",
+    nSlots: n => n === 1 ? "1 horario" : n + " horarios", picked: "marcó {can}; pierde ante {list}",
+  },
+  fr: {
+    html: "fr", locale: "fr-FR", dec: ",", mi: " M", k: " k", lang: "Langue",
+    title: "Planning des ministères KvK", h1: "Planning des ministères · KvK 30/11",
+    rule: "Règle : le score le plus élevé garde le créneau. Ceux qui ont choisi plusieurs créneaux sont déplacés pour laisser la place à ceux qui n'en ont qu'un. À égalité, on garde ce qui est déjà dans le panneau. Score toujours entre parenthèses.",
+    foot: "Déplacer ou retirer quelqu'un déjà verrouillé exige d'abord « Unlock » dans le panneau. Proposition calculée à partir de l'export du panneau ; rien n'y a été modifié.",
+    days: { construction: "Jour 1 · Construction", research: "Jour 2 · Recherche", training: "Jour 4 · Entraînement" },
+    signed: "{n} inscrits", gen: "Données du {d}", tz: "Horaires en UTC (votre heure sous chacun)", tzOnly: "Horaires en UTC",
+    cSlots: "Créneaux", cSlotsV: "{a} → {b} sur 48", cPts: "Points placés", cActs: "Actions panneau · sans créneau",
+    fAll: "Tous", fChg: "Changements", fFree: "Libres",
+    actsH: "À faire dans le panneau", unH: "Restent sans créneau", nActs: "{n} actions",
+    yours: "chez vous :", prev: " (veille)", next: " (lendemain)",
+    free: "libre", out: "sort :", bKeep: "Reste", bNew: "Ajouter", bMove: "Déplacer · était {t}", bFree: "Libre", bRel: "Libérer",
+    only: "seulement ce créneau", can: "peut :", speed: "accél. {d} j", print: "capture ✓", deleted: "(inscription supprimée)",
+    rowErr: "erreur d'affichage de ce créneau", nothing: "Rien dans ce filtre.",
+    gRemove: ["Retirer du créneau", "Retirer"], gMove: ["Changer de créneau", "Déplacer"], gAdd: ["Ajouter au créneau", "Ajouter"],
+    leaves: "quitte {t}", noChg: "Aucun changement : le panneau correspond déjà à la proposition.", allIn: "Tous les inscrits ont un créneau.",
+    nSlots: n => n === 1 ? "1 créneau" : n + " créneaux", picked: "a choisi {can} ; perd face à {list}",
+  },
+  tr: {
+    html: "tr", locale: "tr-TR", dec: ",", mi: " Mn", k: " B", lang: "Dil",
+    title: "KvK Bakanlık Takvimi", h1: "Bakanlık Takvimi · KvK 30.11",
+    rule: "Kural: en yüksek puan saati alır. Birden fazla saat seçenler, tek saati olanlara yer açmak için kaydırılır. Eşit dağılımlarda paneldeki mevcut düzen korunur. Puan her zaman parantez içinde.",
+    foot: "Kilitli birini taşımak veya çıkarmak için önce panelde \"Unlock\" gerekir. Öneri panel dışa aktarımından hesaplandı; panelde hiçbir şey değiştirilmedi.",
+    days: { construction: "1. Gün · İnşaat", research: "2. Gün · Araştırma", training: "4. Gün · Eğitim" },
+    signed: "{n} kayıt", gen: "Veri: {d}", tz: "Saatler UTC (yerel saatiniz her birinin altında)", tzOnly: "Saatler UTC",
+    cSlots: "Saatler", cSlotsV: "{a} → {b} / 48", cPts: "Yerleşen puan", cActs: "Panel işlemleri · saatsiz",
+    fAll: "Tümü", fChg: "Sadece değişiklikler", fFree: "Boş",
+    actsH: "Panelde yapılacaklar", unH: "Saati olmayanlar", nActs: "{n} işlem",
+    yours: "sizde:", prev: " (önceki gün)", next: " (ertesi gün)",
+    free: "boş", out: "çıkan:", bKeep: "Kalır", bNew: "Ekle", bMove: "Taşı · önce {t}", bFree: "Boş", bRel: "Boşalt",
+    only: "sadece bu saat", can: "uygun:", speed: "hızl. {d} g", print: "ekran görüntüsü ✓", deleted: "(kayıt silindi)",
+    rowErr: "bu saat gösterilemedi", nothing: "Bu filtrede bir şey yok.",
+    gRemove: ["Saatten çıkar", "Çıkar"], gMove: ["Saat değiştir", "Taşı"], gAdd: ["Saate ekle", "Ekle"],
+    leaves: "{t} saatinden çıkar", noChg: "Değişiklik yok: panel zaten öneriyle aynı.", allIn: "Tüm kayıtlıların saati var.",
+    nSlots: n => n + " saat", picked: "seçtiği: {can}; kaybettiği: {list}",
+  },
+};
+
+// Status da atualização ao vivo (servidor.py)
+const I18N_LIVE = {
+  en: { snap: "Snapshot · start iniciar.bat for live updates", ok: "● Live · checked at {t}", err: "⚠ Couldn't read the site · data from {t}", off: "⚠ Local server stopped · data from {t}", refresh: "Refresh now",
+        gh: "● Live · checked at {t} (updates every 1–3 min)", stale: "⚠ No updates since {t} · the organizer's PC may be off", net: "⚠ No connection · data from {t}" },
+  pt: { snap: "Cópia fixa · abra pelo iniciar.bat para ver ao vivo", ok: "● Ao vivo · conferido às {t}", err: "⚠ Sem resposta do site · dados das {t}", off: "⚠ Servidor local parado · dados das {t}", refresh: "Atualizar agora",
+        gh: "● Ao vivo · conferido às {t} (atualiza a cada 1–3 min)", stale: "⚠ Sem atualização desde {t} · o PC do organizador pode estar desligado", net: "⚠ Sem conexão · dados das {t}" },
+  es: { snap: "Copia fija · abre iniciar.bat para verlo en vivo", ok: "● En vivo · revisado a las {t}", err: "⚠ El sitio no responde · datos de las {t}", off: "⚠ Servidor local detenido · datos de las {t}", refresh: "Actualizar ahora",
+        gh: "● En vivo · revisado a las {t} (se actualiza cada 1–3 min)", stale: "⚠ Sin actualizar desde las {t} · el PC del organizador puede estar apagado", net: "⚠ Sin conexión · datos de las {t}" },
+  fr: { snap: "Copie figée · lancez iniciar.bat pour le direct", ok: "● En direct · vérifié à {t}", err: "⚠ Le site ne répond pas · données de {t}", off: "⚠ Serveur local arrêté · données de {t}", refresh: "Actualiser",
+        gh: "● En direct · vérifié à {t} (mise à jour toutes les 1–3 min)", stale: "⚠ Pas de mise à jour depuis {t} · le PC de l'organisateur est peut-être éteint", net: "⚠ Pas de connexion · données de {t}" },
+  tr: { snap: "Sabit kopya · canlı için iniciar.bat'ı açın", ok: "● Canlı · kontrol {t}", err: "⚠ Siteye ulaşılamadı · veri {t}", off: "⚠ Yerel sunucu durdu · veri {t}", refresh: "Şimdi yenile",
+        gh: "● Canlı · kontrol {t} (1–3 dk'da bir güncellenir)", stale: "⚠ {t} saatinden beri güncelleme yok · organizatörün bilgisayarı kapalı olabilir", net: "⚠ Bağlantı yok · veri {t}" },
+};
+const CHECKING = { en: "Checking…", pt: "Buscando…", es: "Buscando…", fr: "Vérification…", tr: "Kontrol ediliyor…" };
+for (const l in I18N) I18N[l].live = Object.assign(I18N_LIVE[l], { checking: CHECKING[l] });
+
+let cur = 0, filter = "all", lang = "en", T = I18N.en;
+try { const s = localStorage.getItem("escala-lang"); if (I18N[s]) lang = s; } catch (e) {}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tr = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+const fmt = p => p >= 1e6 ? (p / 1e6).toFixed(1).replace(".", T.dec) + T.mi : Math.round(p / 1e3) + T.k;
+// Tudo em UTC (a aliança usa UTC como referência; sem conversão para horário local).
+const who = (d, id) => { const p = d.players[id]; if (!p) return `<span class="nm">ID ${esc(id)} ${esc(T.deleted)}</span>`; return `<span class="tag a-${esc(p.ally)}">${esc(p.ally)}</span><span class="nm">${esc(p.name)}</span> <span class="num">(${fmt(p.pts)})</span>`; };
+
+function renderStatic() {
+  document.documentElement.lang = T.html;
+  document.title = T.title;
+  document.getElementById("lang").value = lang;
+  document.getElementById("langLabel").textContent = T.lang;
+  document.getElementById("h1").textContent = T.h1;
+  document.getElementById("rule").textContent = T.rule;
+  document.getElementById("foot").textContent = T.foot;
+  document.getElementById("ev").textContent = `${DATA.event} · Kingdom #${DATA.kingdom}`;
+  const g = new Date(DATA.generated);
+  document.getElementById("gen").textContent = tr(T.gen, { d: g.toLocaleString(T.locale, { dateStyle: "short", timeStyle: "short", hourCycle: "h23", timeZone: "UTC" }) + " UTC" });
+  document.getElementById("tz").textContent = T.tzOnly;
+  document.getElementById("f-all").textContent = T.fAll;
+  document.getElementById("f-chg").textContent = T.fChg;
+  document.getElementById("f-free").textContent = T.fFree;
+  document.getElementById("actsH").textContent = T.actsH;
+  document.getElementById("unH").textContent = T.unH;
+}
+
+function renderDays() {
+  document.getElementById("days").innerHTML = DATA.days.map((d, i) => `
+    <button class="day" role="tab" id="tab-${d.key}" aria-selected="${i === cur}" data-i="${i}">
+      <span class="t">${esc(T.days[d.key] || d.title)}</span>
+      <span class="row"><span>${esc(T.cSlots)}</span><b class="num">${esc(tr(T.cSlotsV, { a: d.cur_count, b: d.new_count }))}</b></span>
+      <span class="row"><span>${esc(T.cPts)}</span><b class="num">${fmt(d.pts_cur)} → ${fmt(d.pts_new)}</b></span>
+      <span class="row"><span>${esc(T.cActs)}</span><b class="num">${d.actions.length} · ${d.unassigned.length}</b></span>
+    </button>`).join("");
+  document.querySelectorAll(".day").forEach(b => b.onclick = () => { location.hash = HASH[DATA.days[+b.dataset.i].key]; });
+}
+
+function renderDay() {
+  const d = DATA.days[cur];
+  document.querySelectorAll(".day").forEach((b, i) => b.setAttribute("aria-selected", i === cur));
+  document.getElementById("dayTitle").textContent = `${T.days[d.key] || d.title} · ${tr(T.signed, { n: d.inscritos })}`;
+  const rows = d.slots.filter(s => filter === "all" || (filter === "free" ? s.st === "free" : (s.st === "new" || s.st === "move" || s.vacated)));
+  document.getElementById("slots").innerHTML = rows.map(s => { try {
+    const time = `<div class="time num">${s.t.slice(0, 5)}<small>UTC</small></div>`;
+    if (s.st === "free") {
+      const v = s.vacated ? `<div class="sub">${esc(T.out)} ${who(d, s.vacated)}</div>` : "";
+      return `<li class="slot free">${time}<div class="who">${esc(T.free)}${v}</div><div class="right"><span class="badge ${s.vacated ? "b-rm" : "b-free"}">${esc(s.vacated ? T.bRel : T.bFree)}</span></div></li>`;
+    }
+    const p = d.players[s.player] || { nfs: 0, can: "?", speed_d: 0, print: false };
+    const badge = s.st === "move" ? `<span class="badge b-move">${esc(tr(T.bMove, { t: (s.frm || "").slice(0, 5) }))}</span>`
+      : s.st === "new" ? `<span class="badge b-new">${esc(T.bNew)}</span>` : `<span class="badge b-keep">${esc(T.bKeep)}</span>`;
+    const speed = tr(T.speed, { d: String(p.speed_d).replace(".", T.dec) });
+    return `<li class="slot">${time}<div class="who">${who(d, s.player)}
+      <div class="sub">${p.nfs === 1 ? esc(T.only) : esc(T.can) + " " + esc(p.can)} · ${esc(speed)}${p.print ? " · " + esc(T.print) : ""}</div></div>
+      <div class="right">${badge}</div></li>`;
+  } catch (e) { console.error(e); return `<li class="slot"><div class="time num">${esc(String(s.t).slice(0, 5))}</div><div class="who">${esc(T.rowErr)}</div></li>`; } }).join("") || `<li class="empty">${esc(T.nothing)}</li>`;
+
+  const groups = [["remove", T.gRemove, "b-rm"], ["move", T.gMove, "b-move"], ["add", T.gAdd, "b-new"]];
+  document.getElementById("actCount").textContent = tr(T.nActs, { n: d.actions.length });
+  document.getElementById("acts").innerHTML = d.actions.length ? groups.map(([k, [h, lbl], cls]) => {
+    const a = d.actions.filter(x => x.kind === k);
+    if (!a.length) return "";
+    return `<div class="group-h">${esc(h)} (${a.length})</div><ul class="acts">${a.map(x => {
+      const det = k === "remove" ? tr(T.leaves, { t: x.frm.slice(0, 5) }) : k === "move" ? `${x.frm.slice(0, 5)} → ${x.to.slice(0, 5)}` : `→ ${x.to.slice(0, 5)}`;
+      return `<li><span class="badge ${cls}">${esc(lbl)}</span><span class="what">${who(d, x.player)}<small class="num">${esc(det)} UTC</small></span></li>`;
+    }).join("")}</ul>`;
+  }).join("") : `<div class="empty">${esc(T.noChg)}</div>`;
+
+  document.getElementById("unCount").textContent = d.unassigned.length;
+  document.getElementById("un").innerHTML = d.unassigned.length ? `<ul class="acts">${d.unassigned.map(u => {
+    const p = d.players[u.player] || { nfs: 0, can: "?" };
+    const list = u.lose_to.map(q => (d.players[q] ? d.players[q].name + " (" + fmt(d.players[q].pts) + ")" : "ID " + q)).join(", ");
+    return `<li><span class="badge b-rm">${esc(T.nSlots(p.nfs))}</span><span class="what">${who(d, u.player)}
+      <small>${esc(tr(T.picked, { can: p.can, list }))}</small></span></li>`;
+  }).join("")}</ul>` : `<div class="empty">${esc(T.allIn)}</div>`;
+}
+
+function route() {
+  const k = Object.keys(HASH).find(k => "#" + HASH[k] === location.hash);
+  const i = k ? DATA.days.findIndex(d => d.key === k) : 0;
+  cur = i < 0 ? 0 : i; renderDay();
+}
+
+function setLang(l) {
+  lang = I18N[l] ? l : "en"; T = I18N[lang];
+  try { localStorage.setItem("escala-lang", lang); } catch (e) {}
+  renderStatic(); renderDays(); renderDay(); renderLive();
+}
+
+// Ao vivo: só quando a página vem do servidor.py (http). Aberta direto do arquivo, é uma cópia fixa.
+const LIVE = location.protocol === "http:" || location.protocol === "https:";
+let live = null, busy = false, mode = DATA.mode || "local";  // "local" = servidor.py no PC; "github" = GitHub Pages
+const hm = s => s ? new Date(s).toLocaleTimeString(T.locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }) + " UTC" : "–";
+function renderLive() {
+  const el = document.getElementById("live"), btn = document.getElementById("refresh");
+  btn.textContent = T.live.refresh;
+  btn.hidden = !LIVE;
+  if (!LIVE) { el.className = "live snap"; el.textContent = T.live.snap; return; }
+  if (!live) { el.className = "live"; el.textContent = ""; return; }
+  if (mode === "github") {
+    // o PC reenvia pelo menos a cada 10 min; mais de 25 min sem nada = PC provavelmente desligado
+    const stale = !live.offline && live.last_try && Date.now() - new Date(live.last_try).getTime() > 25 * 60e3;
+    el.className = "live " + (live.offline || live.err || stale ? "err" : "ok");
+    el.textContent = live.offline ? tr(T.live.net, { t: hm(live.ok_at) }) : stale ? tr(T.live.stale, { t: hm(live.last_try) })
+      : live.err ? tr(T.live.err, { t: hm(live.ok_at) }) : tr(T.live.gh, { t: hm(live.last_try) });
+    el.title = live.err || "";
+    return;
+  }
+  const bad = live.offline || live.err;
+  el.className = "live " + (bad ? "err" : "ok");
+  el.textContent = live.offline ? tr(T.live.off, { t: hm(live.ok_at) }) : live.err ? tr(T.live.err, { t: hm(live.ok_at) }) : tr(T.live.ok, { t: hm(live.last_try) });
+  el.title = live.err || "";
+}
+async function poll() {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    live = j.status;
+    if (live && live.mode) mode = live.mode;
+    if (j.data && j.ver !== DATA.ver) {  // dados mudaram: redesenha mantendo dia, filtro e idioma
+      DATA = j.data;
+      renderStatic(); renderDays(); route();
+    }
+  } catch (e) {
+    live = { offline: true, ok_at: live ? live.ok_at : DATA.generated };
+  } finally { busy = false; renderLive(); }
+}
+document.getElementById("refresh").onclick = async () => {
+  const btn = document.getElementById("refresh"), el = document.getElementById("live");
+  btn.disabled = true;
+  el.className = "live"; el.textContent = T.live.checking;
+  if (mode === "github") {  // página pública: busca já a última versão publicada (não espera os 30 s)
+    await new Promise(r => setTimeout(r, 600));
+    await poll();
+    setTimeout(() => { btn.disabled = false; }, 3000);
+    return;
+  }
+  try { await fetch("refresh", { method: "POST" }); } catch (e) {}  // no PC: lê o painel na hora
+  setTimeout(() => { poll(); btn.disabled = false; }, 5000);
+};
+
+document.getElementById("lang").onchange = e => setLang(e.target.value);
+document.querySelectorAll("#filters .chip").forEach(c => c.onclick = () => {
+  filter = c.dataset.f;
+  document.querySelectorAll("#filters .chip").forEach(x => x.setAttribute("aria-pressed", x === c));
+  renderDay();
+});
+T = I18N[lang];
+renderStatic();
+renderDays();
+window.addEventListener("hashchange", route);
+route();
+renderLive();
+if (LIVE) { poll(); setInterval(poll, mode === "github" ? 30000 : 15000); }
+</script>
+</body>
+</html>
